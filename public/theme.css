@@ -50,3 +50,4 @@ input,select,textarea{width:100%;padding:14px 18px;border:0;border-radius:99px;b
 #nav{overflow-x:auto;scrollbar-width:none}#nav::-webkit-scrollbar{display:none}#nav button{flex:1 0 auto}
 .chk{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px}.chk input{width:auto;margin:0}
 textarea{border-radius:24px}
+#nav.many{flex-wrap:wrap;border-radius:30px;overflow:visible;row-gap:2px}#nav.many button{flex:1 0 15%;min-width:0}body:has(#nav.many){padding-bottom:200px}
