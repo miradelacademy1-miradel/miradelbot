@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS student_levels(student_id INT REFERENCES users(id) ON
   await q(`ALTER TABLE courses ADD COLUMN IF NOT EXISTS is_english BOOLEAN DEFAULT false;
 CREATE TABLE IF NOT EXISTS homework(id SERIAL UNIQUE, student_id INT REFERENCES users(id) ON DELETE CASCADE, unit INT, task TEXT, img BYTEA, status TEXT DEFAULT 'submitted', comment TEXT DEFAULT '', submitted_at TIMESTAMPTZ DEFAULT now(), reviewed_by INT, PRIMARY KEY(student_id, unit, task));
 CREATE TABLE IF NOT EXISTS audit_sheets(id SERIAL PRIMARY KEY, group_id INT REFERENCES study_groups(id) ON DELETE CASCADE, week DATE NOT NULL, teacher_id INT REFERENCES users(id) ON DELETE CASCADE, data JSONB NOT NULL DEFAULT '{}', accepted_by INT REFERENCES users(id) ON DELETE SET NULL, accepted_at TIMESTAMPTZ, updated_at TIMESTAMPTZ DEFAULT now(), UNIQUE(group_id, week));`);
+  await q(`CREATE TABLE IF NOT EXISTS score_snapshot(id INT PRIMARY KEY DEFAULT 1, data JSONB NOT NULL, updated_at TIMESTAMPTZ DEFAULT now());
+CREATE TABLE IF NOT EXISTS score_map_courses(local_id TEXT PRIMARY KEY, group_id INT REFERENCES study_groups(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS score_map_students(local_id TEXT PRIMARY KEY, student_id INT UNIQUE REFERENCES users(id) ON DELETE CASCADE);`);
   const ph = process.env.ADMIN_PHONE, pw = process.env.ADMIN_PASSWORD;
   if (ph && pw && !(await q("SELECT 1 FROM users WHERE role='admin'")).length)
     await q("INSERT INTO users(role,full_name,phone,password_hash) VALUES('admin','Administrator',$1,$2)", [ph.replace(/\s/g, ''), bcrypt.hashSync(pw, 10)]);
@@ -50,12 +53,15 @@ app.get('/api/me', w(async (req, res) => {
   let t; try { t = jwt.verify(req.cookies.t, SECRET); } catch { return res.status(401).json({ error: 'Kirish talab qilinadi' }); }
   const [u] = await q('SELECT role, full_name, perms FROM users WHERE id=$1', [t.id]);
   if (!u) return res.status(401).json({ error: 'Kirish talab qilinadi' });
-  res.json({ id: t.id, role: u.role, name: u.full_name, perms: u.role === 'admin' ? ALL : (u.perms || '').split(',').filter(Boolean) });
+  res.json({ id: t.id, role: u.role, name: u.full_name, perms: effPerms(u) });
 }));
 app.post('/api/logout', (req, res) => { res.clearCookie('t'); res.json({ ok: 1 }); });
 
 // ---- Admin
 const ALL = ['groups', 'students', 'payments', 'attendance', 'announcements', 'referrals', 'reports', 'report_send', 'homework'];
+// O'qituvchi hech qachon guruh/o'quvchi/to'lov/referral bo'limlariga ega bo'lmaydi (ruxsat berilgan bo'lsa ham)
+const TD = ['groups', 'students', 'payments', 'referrals', 'reports'];
+const effPerms = u => u.role === 'admin' ? ALL : (u.perms || '').split(',').filter(Boolean).filter(x => u.role !== 'teacher' || !TD.includes(x));
 const NEED = [
   ['GET', /^\/stats$/, ['students', 'payments']],
   ['GET', /^\/(courses|groups)$/, ['groups', 'students', 'attendance', 'announcements']],
@@ -74,7 +80,7 @@ const A = async (req, res, next) => {
     let t; try { t = jwt.verify(req.cookies.t, SECRET); } catch { return res.status(401).json({ error: 'Kirish talab qilinadi' }); }
     const [u] = await q('SELECT id, role, full_name, perms FROM users WHERE id=$1', [t.id]);
     if (!u || u.role === 'student') return res.status(401).json({ error: 'Kirish talab qilinadi' });
-    const ps = u.role === 'admin' ? ALL : (u.perms || '').split(',').filter(Boolean);
+    const ps = effPerms(u);
     req.u = { id: u.id, role: u.role, name: u.full_name, perms: ps };
     if (u.role !== 'admin') {
       const p = req.path.replace('/api/admin', ''), r = NEED.find(n => (!n[0] || n[0] === req.method) && n[1].test(p));
@@ -85,18 +91,20 @@ const A = async (req, res, next) => {
 };
 const adminOnly = (req, res, next) => req.u.role === 'admin' ? next() : res.status(403).json({ error: "Ruxsat yo'q" });
 const okGroup = async (u, gid) => u.role !== 'teacher' || (await q('SELECT 1 FROM study_groups WHERE id=$1 AND teacher_id=$2', [gid, u.id])).length > 0;
-const cl = p => (Array.isArray(p) ? p : []).filter(x => ALL.includes(x)).join(',');
+const canReport = async (u, gid) => u.role === 'admin' || (await q('SELECT 1 FROM study_groups WHERE id=$1 AND teacher_id=$2', [gid, u.id])).length > 0;
+const cl = (p, role) => (Array.isArray(p) ? p : []).filter(x => ALL.includes(x) && !(role === 'teacher' && TD.includes(x))).join(',');
 
 // Xodimlar (faqat admin)
 app.get('/api/admin/staff', A, adminOnly, w(async (req, res) => res.json(await q("SELECT id, full_name, phone, role, perms FROM users WHERE role IN ('teacher','manager') ORDER BY role, full_name"))));
 app.post('/api/admin/staff', A, adminOnly, w(async (req, res) => {
   const { full_name, phone, password, role, perms } = req.body;
   if (!full_name || !phone || !password || !['teacher', 'manager'].includes(role)) return res.status(400).json({ error: 'Ism, telefon, parol va rol kerak' });
-  try { await q('INSERT INTO users(role,full_name,phone,password_hash,perms) VALUES($1,$2,$3,$4,$5)', [role, full_name, phone.replace(/\s/g, ''), bcrypt.hashSync(password, 10), cl(perms)]); res.json({ ok: 1 }); }
+  try { await q('INSERT INTO users(role,full_name,phone,password_hash,perms) VALUES($1,$2,$3,$4,$5)', [role, full_name, phone.replace(/\s/g, ''), bcrypt.hashSync(password, 10), cl(perms, role)]); res.json({ ok: 1 }); }
   catch (e) { if (e.code === '23505') return res.status(400).json({ error: 'Bu telefon raqam allaqachon bor' }); throw e; }
 }));
 app.patch('/api/admin/staff/:id', A, adminOnly, w(async (req, res) => {
-  await q("UPDATE users SET perms=$1 WHERE id=$2 AND role IN ('teacher','manager')", [cl(req.body.perms), req.params.id]);
+  const [r0] = await q('SELECT role FROM users WHERE id=$1', [req.params.id]);
+  await q("UPDATE users SET perms=$1 WHERE id=$2 AND role IN ('teacher','manager')", [cl(req.body.perms, r0 && r0.role), req.params.id]);
   if (req.body.password) await q("UPDATE users SET password_hash=$1 WHERE id=$2 AND role IN ('teacher','manager')", [bcrypt.hashSync(req.body.password, 10), req.params.id]);
   res.json({ ok: 1 });
 }));
@@ -152,7 +160,7 @@ app.post('/api/admin/reports', A, w(async (req, res) => {
   if (!req.u.perms.includes('report_send')) return res.status(403).json({ error: "Ruxsat yo'q" });
   const { group_id, day, topic, homework, note } = req.body;
   if (!group_id || !day || !topic) return res.status(400).json({ error: 'Guruh, sana va mavzu kerak' });
-  if (!(await okGroup(req.u, group_id))) return res.status(403).json({ error: 'Bu guruh sizniki emas' });
+  if (!(await canReport(req.u, group_id))) return res.status(403).json({ error: 'Hisobotni faqat o\'zingizga biriktirilgan guruh uchun yuborish mumkin' });
   await q('INSERT INTO lesson_reports(teacher_id,group_id,day,topic,homework,note) VALUES($1,$2,$3,$4,$5,$6)', [req.u.id, group_id, day, topic, homework || '', note || '']);
   if (homework && homework.trim()) await q("INSERT INTO announcements(title,body,kind,group_id) VALUES($1,$2,'vazifa',$3)", ['Uyga vazifa: ' + topic, homework, group_id]);
   res.json({ ok: 1 });
@@ -171,7 +179,7 @@ app.get('/api/admin/stats', A, w(async (req, res) => {
 app.get('/api/admin/courses', A, w(async (req, res) => res.json(await q('SELECT * FROM courses ORDER BY name'))));
 app.post('/api/admin/courses', A, w(async (req, res) => {
   if (!req.body.name) return res.status(400).json({ error: 'Kurs nomi kerak' });
-  await q('INSERT INTO courses(name) VALUES($1)', [req.body.name]); res.json({ ok: 1 });
+  await q('INSERT INTO courses(name,is_english) VALUES($1,$2)', [req.body.name, !!req.body.is_english]); res.json({ ok: 1 });
 }));
 app.delete('/api/admin/courses/:id', A, w(async (req, res) => { await q('DELETE FROM courses WHERE id=$1', [req.params.id]); res.json({ ok: 1 }); }));
 app.get('/api/admin/groups', A, w(async (req, res) => res.json(await q('SELECT g.*, c.name cname FROM study_groups g JOIN courses c ON c.id=g.course_id ORDER BY c.name, g.name'))));
@@ -352,7 +360,7 @@ app.post('/api/admin/reports/audit', A, w(async (req, res) => {
   if (!req.u.perms.includes('report_send')) return res.status(403).json({ error: "Ruxsat yo'q" });
   const { group_id, week, data } = req.body;
   if (!group_id || !week || !data) return res.status(400).json({ error: "Ma'lumot to'liq emas" });
-  if (!(await okGroup(req.u, group_id))) return res.status(403).json({ error: 'Bu guruh sizniki emas' });
+  if (!(await canReport(req.u, group_id))) return res.status(403).json({ error: 'Hisobotni faqat o\'zingizga biriktirilgan guruh uchun yuborish mumkin' });
   if (!(await isEnglish(group_id))) return res.status(400).json({ error: 'Bu guruh ingliz tili kursiga tegishli emas' });
   const [ex] = await q('SELECT teacher_id FROM audit_sheets WHERE group_id=$1 AND week=$2', [group_id, week]);
   if (ex && ex.teacher_id !== req.u.id && req.u.role !== 'admin') return res.status(403).json({ error: "Bu varaq boshqa o'qituvchiniki" });
@@ -404,5 +412,80 @@ app.post('/api/student/homework/:unit/:task', S, express.raw({ type: 'image/jpeg
 const purge = () => q("UPDATE homework SET img=NULL WHERE img IS NOT NULL AND submitted_at < now() - interval '60 days'").catch(() => { });
 setInterval(purge, 6 * 36e5); setTimeout(purge, 30000);
 
+// ---- Rasmiy skoring tizimi (noutbukdagi miradel-scoring ilovasi bilan sinxron)
+// SKORING-BOSHI
+let SNAP = null; const SCACHE = new Map();
+async function loadSnap() { const [r] = await q('SELECT data, updated_at FROM score_snapshot WHERE id=1'); SNAP = r ? { db: r.data, updated: r.updated_at } : null; SCACHE.clear(); }
+const sNum = v => (v === '' || v == null || isNaN(v)) ? null : Math.max(0, Math.min(100, +v));
+const sMean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const dayScore = r => sMean([r.kelish, r.topshiriq, r.uyga, ...(r.extras || []).map(e => e.score)].map(sNum).filter(x => x != null));
+const sPrev = ym => { let [y, m] = ym.split('-').map(Number); m--; if (!m) { m = 12; y--; } return `${y}-${String(m).padStart(2, '0')}`; };
+const monthEnt = (db, sid, ym) => Object.entries((db.records || {})[sid] || {}).filter(([d]) => d.startsWith(ym)).sort((a, b) => a[0].localeCompare(b[0]))
+  .map(([d, r]) => ({ d, r, s: dayScore(r) })).filter(e => e.s != null);
+function statsOf(db, s, ym) {
+  const ents = monthEnt(db, s.id, ym), l = ((db.tasks || {})[s.id] || []).filter(t => String(t.given).startsWith(ym));
+  const tasks = { given: l.length, done: l.filter(t => t.status === 'done').length, missed: l.filter(t => t.status === 'missed').length };
+  if (!ents.length) return { id: s.id, name: s.name, n: 0, avg: null, att: null, prev: null, tasks };
+  const pe = monthEnt(db, s.id, sPrev(ym));
+  return { id: s.id, name: s.name, n: ents.length, avg: sMean(ents.map(e => e.s)), att: sMean(ents.map(e => sNum(e.r.kelish)).filter(v => v != null)), prev: pe.length ? sMean(pe.map(e => e.s)) : null, tasks, ents };
+}
+function rankMonth(ym) {
+  if (SCACHE.has(ym)) return SCACHE.get(ym);
+  const db = SNAP.db, rows = [];
+  (db.courses || []).forEach(c => (c.students || []).forEach(s => rows.push({ ...statsOf(db, s, ym), cid: c.id, cname: c.name })));
+  const ranked = rows.filter(r => r.n).sort((a, b) => b.avg - a.avg || b.n - a.n || a.name.localeCompare(b.name, 'uz'));
+  const give = (list, k) => list.forEach((r, i) => r[k] = i && list[i - 1].avg === r.avg ? list[i - 1][k] : i + 1);
+  give(ranked, 'rc'); [...new Set(ranked.map(r => r.cid))].forEach(cid => give(ranked.filter(r => r.cid === cid), 'rg'));
+  const R = { rows, ranked }; SCACHE.set(ym, R); return R;
+}
+// SKORING-OXIRI
+const syncKeyOk = req => { const k = process.env.SYNC_KEY || '', h = String(req.headers['x-sync-key'] || ''); return k.length >= 16 && h.length === k.length && require('crypto').timingSafeEqual(Buffer.from(h), Buffer.from(k)); };
+const syncGate = (req, res) => {
+  if (!process.env.SYNC_KEY) { res.status(503).json({ error: "Serverda SYNC_KEY o'rnatilmagan" }); return false; }
+  if (!syncKeyOk(req)) { res.status(401).json({ error: "Kalit noto'g'ri" }); return false; }
+  return true;
+};
+app.get('/api/scoring/ping', (req, res) => { if (syncGate(req, res)) res.json({ ok: 1, updated: SNAP && SNAP.updated }); });
+app.post('/api/scoring/sync', w(async (req, res) => {
+  if (!syncGate(req, res)) return;
+  const d = req.body;
+  if (!d || !Array.isArray(d.courses) || !d.records || typeof d.records !== 'object') return res.status(400).json({ error: "Ma'lumot tuzilmasi noto'g'ri" });
+  const n = d.courses.reduce((x, c) => x + ((c.students || []).length), 0);
+  if (!n) return res.status(400).json({ error: "Bo'sh ma'lumot yuborildi (o'quvchi yo'q)" });
+  await q(`INSERT INTO score_snapshot(id,data,updated_at) VALUES(1,$1::jsonb,now()) ON CONFLICT(id) DO UPDATE SET data=$1::jsonb, updated_at=now()`,
+    [JSON.stringify({ courses: d.courses, records: d.records, tasks: d.tasks || {} })]);
+  await loadSnap(); res.json({ ok: 1, courses: d.courses.length, students: n });
+}));
+
+app.get('/api/admin/scoring', A, adminOnly, w(async (req, res) => {
+  const cm = await q('SELECT local_id, group_id FROM score_map_courses'), sm = await q('SELECT local_id, student_id FROM score_map_students');
+  const groups = await q('SELECT g.id, g.name, c.name cname FROM study_groups g JOIN courses c ON c.id=g.course_id ORDER BY c.name, g.name');
+  const crm = await q('SELECT u.id, u.full_name, s.group_id FROM students s JOIN users u ON u.id=s.user_id ORDER BY u.full_name');
+  const db = SNAP && SNAP.db, cs = db ? (db.courses || []) : [];
+  res.json({ snap: db ? { updated: SNAP.updated, courses: cs.length, students: cs.reduce((x, c) => x + (c.students || []).length, 0), days: Object.values(db.records || {}).reduce((x, r) => x + Object.keys(r).length, 0) } : null,
+    courses: cs.map(c => ({ id: c.id, name: c.name, students: (c.students || []).map(s => ({ id: s.id, name: s.name })) })), groups, crm,
+    cmap: Object.fromEntries(cm.map(x => [x.local_id, x.group_id])), smap: Object.fromEntries(sm.map(x => [x.local_id, x.student_id])) });
+}));
+app.post('/api/admin/scoring/map', A, adminOnly, w(async (req, res) => {
+  const { courses = {}, students = {} } = req.body, used = new Set();
+  await q('DELETE FROM score_map_courses'); await q('DELETE FROM score_map_students');
+  for (const [l, g] of Object.entries(courses)) if (parseInt(g)) await q('INSERT INTO score_map_courses(local_id,group_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [l, parseInt(g)]);
+  for (const [l, u] of Object.entries(students)) { const id = parseInt(u); if (id && !used.has(id)) { used.add(id); await q('INSERT INTO score_map_students(local_id,student_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [l, id]); } }
+  res.json({ ok: 1 });
+}));
+app.get('/api/student/scoring', S, w(async (req, res) => {
+  const [m] = await q('SELECT local_id FROM score_map_students WHERE student_id=$1', [req.u.id]);
+  if (!m || !SNAP) return res.json({ mapped: false });
+  const ym = /^\d{4}-\d\d$/.test(req.query.month || '') ? req.query.month : new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 7);
+  const R = rankMonth(ym), me = R.rows.find(r => r.id === m.local_id);
+  if (!me) return res.json({ mapped: false });
+  const months = [...new Set(Object.keys((SNAP.db.records || {})[m.local_id] || {}).map(d => d.slice(0, 7)).concat(ym))].sort();
+  const lst = (arr, k) => { const l = arr.map(r => ({ rank: r[k], name: r.name, avg: Math.round(r.avg), me: r.id === me.id })), t = l.slice(0, 10), mi = l.find(x => x.me); if (mi && !t.includes(mi)) t.push(mi); return { list: t, size: l.length }; };
+  const grp = lst(R.ranked.filter(r => r.cid === me.cid), 'rg'), cen = lst(R.ranked, 'rc');
+  res.json({ mapped: true, month: ym, months, updated: SNAP.updated, cname: me.cname,
+    me: { n: me.n, avg: me.avg == null ? null : Math.round(me.avg), att: me.att == null ? null : Math.round(me.att), prev: me.prev == null ? null : Math.round(me.prev), tasks: me.tasks, rg: me.rg || null, rc: me.rc || null },
+    daily: (me.ents || []).map(e => ({ d: e.d, s: Math.round(e.s) })), top: { group: grp, center: cen } });
+}));
+
 const PORT = process.env.PORT || 3000;
-init().then(() => app.listen(PORT, () => console.log('Miradel ishga tushdi:', PORT))).catch(e => { console.error(e); process.exit(1); });
+init().then(() => loadSnap()).then(() => app.listen(PORT, () => console.log('Miradel ishga tushdi:', PORT))).catch(e => { console.error(e); process.exit(1); });
