@@ -24,6 +24,31 @@ R.mod = async () => {
   const on = m && m.open;
   return `<h1>Modullar</h1><div class="card ${on ? 'c-teal' : ''}"><h2>Lug'at testi</h2><p class=muted style="color:inherit">${on ? m.levels.length + " ta daraja ochiq" : "Hozircha yopiq. O'qituvchingiz ochganda shu yerda ko'rinadi."}</p>${on ? `<a class=btn style="display:block;text-align:center;text-decoration:none;margin-top:12px" href="/modules/lugat.html">Ochish</a>` : ''}</div>`;
 };
+let skm = '', skv = 'group';
+const MN = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+const skCol = p => p == null ? '#9ca3af' : p >= 90 ? '#16a34a' : p >= 75 ? '#2563eb' : p >= 60 ? '#f59e0b' : '#dc2626';
+const skGrade = p => p == null ? '—' : p >= 90 ? "A'lo" : p >= 75 ? 'Yaxshi' : p >= 60 ? 'Qoniqarli' : 'Yaxshilash kerak';
+function skGo(m) { skm = m; go('top'); }
+function skView(v) { skv = v; go('top'); }
+function scoreView(s) {
+  const m = s.me, i = s.months.indexOf(s.month), pv = s.months[i - 1], nx = s.months[i + 1], L = s.top[skv], d = m.prev != null && m.avg != null ? m.avg - m.prev : null;
+  const lbl = ym => MN[+ym.slice(5) - 1] + ' ' + ym.slice(0, 4);
+  const empty = !m.n;
+  return `<h1>Reyting</h1><div class=row style="margin-bottom:10px"><button class="pill sb" ${pv ? `onclick="skGo('${pv}')"` : 'disabled'}>‹</button><b>${lbl(s.month)}</b><button class="pill sb" ${nx ? `onclick="skGo('${nx}')"` : 'disabled'}>›</button></div>
+${empty ? `<div class=card><h2>Bu oy natija hali yo'q</h2><p class=muted>Dars natijalari kiritilgach shu yerda ko'rinadi.</p></div>` : `<div class="card c-teal row"><div><div class=muted style="color:#fff">Oylik natija · ${skGrade(m.avg)}</div><div class=big>${m.avg}%</div>${d != null ? `<div style="margin-top:6px;font-weight:700">${d > 0 ? '▲ +' : d < 0 ? '▼ ' : ''}${d}% oldingi oyga nisbatan</div>` : ''}</div>
+<svg width=110 height=110 viewBox="0 0 120 120"><circle cx=60 cy=60 r=52 fill=none style="stroke:var(--ring-bg)" stroke-width=14 /><circle cx=60 cy=60 r=52 fill=none style="stroke:var(--ring)" stroke-width=14 stroke-linecap=round stroke-dasharray="${m.avg * 3.267} 327" transform="rotate(-90 60 60)"/></svg></div>
+<div class=grid><div class="card c-mus"><div class=muted>Guruhda</div><div class=big style="font-size:40px">#${m.rg || '—'}</div><div class=muted>${s.top.group.size} ta o'quvchidan</div></div><div class="card c-lil"><div class=muted style="color:#fff">Markazda</div><div class=big style="font-size:40px">#${m.rc || '—'}</div><div class=muted style="color:#fff">${s.top.center.size} ta o'quvchidan</div></div></div>
+<div class=grid style="margin-top:12px"><div class=card><div class=muted>Davomat</div><div class=big style="font-size:36px">${m.att == null ? '—' : m.att + '%'}</div></div><div class=card><div class=muted>Uyga vazifa</div><div class=big style="font-size:36px">${m.tasks.done}/${m.tasks.given}</div></div></div>
+<div class=card style="margin-top:12px"><div class=muted style="margin-bottom:8px">Kunlik natijalar (${m.n} kun)</div><div style="display:flex;align-items:flex-end;gap:4px;height:90px">${s.daily.map(x => `<div title="${x.d.slice(8)}.${x.d.slice(5, 7)}: ${x.s}%" style="flex:1;height:${Math.max(5, x.s)}%;background:${skCol(x.s)};border-radius:6px"></div>`).join('')}</div></div>`}
+<div class=row style="margin:14px 0 8px"><h2 style="margin:0">Reyting jadvali</h2><div class=tools><button class="pill ${skv === 'group' ? 'ok' : 'sb'}" onclick="skView('group')">Guruh</button><button class="pill ${skv === 'center' ? 'ok' : 'sb'}" onclick="skView('center')">Markaz</button></div></div>
+<div class=card style="padding:14px">${L.list.length ? L.list.map(x => `<div class=rk style="${x.me ? 'outline:3px solid var(--ring);' : ''}background:${x.rank === 1 ? 'var(--mus)' : 'var(--cream)'}"><span>#${x.rank} ${e(x.name)}</span><span style="color:${skCol(x.avg)}">${x.avg}%</span></div>`).join('') : `<p class=muted>Hali reyting yo'q.</p>`}</div>
+<p class=muted style="text-align:center;margin-top:8px">Yangilangan: ${new Date(s.updated).toLocaleString('uz')}</p>`;
+}
+const topOld = R.top;
+R.top = async () => {
+  let s; try { s = await api('student/scoring' + (skm ? '?month=' + skm : '')); } catch { s = { mapped: false }; }
+  return s.mapped ? scoreView(s) : topOld();
+};
 let bu = null;
 R.book = async () => {
   const h = await api('student/homework'), m = {}; h.forEach(x => m[x.unit + x.task] = x);
