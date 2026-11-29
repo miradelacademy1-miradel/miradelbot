@@ -5,10 +5,11 @@ const can = (...p) => p.some(x => ME.perms.includes(x));
 const T = {
   home: ['home', 'Bosh', () => 1], grp: ['book', 'Guruh', () => can('groups')], stu: ['grad', 'Talaba', () => can('students', 'payments')],
   att: ['check', 'Davomat', () => can('attendance')], rep: ['doc', 'Hisobot', () => can('reports', 'report_send')], ann: ['bell', "E'lon", () => can('announcements')],
-  ref: ['gift', 'Referral', () => can('referrals')], staff: ['user', 'Xodim', () => ME.role === 'admin'], mod: ['grid', 'Modul', () => ME.role === 'admin'], hw: ['camera', 'Vazifa', () => can('homework')]
+  ref: ['gift', 'Referral', () => can('referrals')], staff: ['user', 'Xodim', () => ME.role === 'admin'], mod: ['grid', 'Modul', () => ME.role === 'admin'], hw: ['camera', 'Vazifa', () => can('homework')], sk: ['trophy', 'Skoring', () => ME.role === 'admin']
 };
 const opt = (a, l = 'name') => a.map(x => `<option value="${x.id}">${e(x[l])}</option>`).join('');
-const gopt = () => G.map(g => `<option value="${g.id}">${e(g.cname)} — ${e(g.name)}</option>`).join('');
+const myG = () => ME.role === 'admin' ? G : G.filter(g => g.teacher_id === ME.id);
+const gopt = (a = G) => a.map(g => `<option value="${g.id}">${e(g.cname)} — ${e(g.name)}</option>`).join('');
 const v = id => $('#' + id).value, today = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10);
 const hdr = t => `<div class=row><h1>${t}</h1><div class=tools>${refreshBtn()}${themeBtn()}<button class=ibtn onclick=out() aria-label="Chiqish">${ic('out')}</button></div></div>`;
 async function add(u, b) { try { await api(u, 'POST', b); toast('Saqlandi'); go(tab); } catch (x) { toast(x.message); } }
@@ -18,8 +19,9 @@ async function bonus(id) { await api(`admin/referrals/${id}/bonus`, 'PATCH'); go
 async function seen(id) { await api(`admin/reports/${id}/seen`, 'PATCH'); go(tab); }
 async function setT(id, t) { try { await api('admin/groups/' + id, 'PATCH', { teacher_id: t }); toast('Saqlandi'); } catch (x) { toast(x.message); } }
 const checked = c => [...document.querySelectorAll(c + ':checked')].map(x => x.value);
-const chk = (c, sel) => Object.entries(PL).map(([k, l]) => `<label class=chk><input type=checkbox class="${c}" value="${k}" ${sel.includes(k) ? 'checked' : ''}> ${l}</label>`).join('');
-function defp(r) { document.querySelectorAll('.np').forEach(c => c.checked = DEF[r].includes(c.value)); }
+const TD = ['groups', 'students', 'payments', 'referrals', 'reports'];
+const chk = (c, sel, role) => Object.entries(PL).filter(([k]) => role !== 'teacher' || !TD.includes(k)).map(([k, l]) => `<label class=chk><input type=checkbox class="${c}" value="${k}" ${sel.includes(k) ? 'checked' : ''}> ${l}</label>`).join('');
+function defp(r) { $('#npl').innerHTML = chk('np', DEF[r], r); }
 function addStaff() { add('admin/staff', { full_name: v('fn'), phone: v('fp'), password: v('fw'), role: v('fr'), perms: checked('.np') }); }
 async function saveStaff(id) {
   try { await api('admin/staff/' + id, 'PATCH', { perms: checked('.p' + id), password: document.querySelector(`[data-id="${id}"] .npw`).value }); toast('Saqlandi'); go(tab); } catch (x) { toast(x.message); }
@@ -43,11 +45,11 @@ const R = {
 <div class="card c-lil"><div class=muted style="color:#fff">Taklif qilinganlar</div><div class=big style="font-size:46px">${s.referrals}</div></div></div>`
       : `<div class="card c-teal"><h2>Xush kelibsiz</h2><p>Pastdagi menyudan kerakli bo'limni tanlang.</p></div>`);
   },
-  grp: () => `<h1>Kurs va guruhlar</h1><div class=card><input id=cn placeholder="Kurs nomi (Ingliz tili, IT...)"><button class=btn onclick="add('admin/courses',{name:v('cn')})">Kurs qo'shish</button></div>
-${C.map(c => `<div class="card row c-lil"><b>${e(c.name)}</b><label class=chk><input type=checkbox ${c.is_english ? 'checked' : ''} onchange="engT(${c.id},this.checked)"> Ingliz tili</label><button class=x onclick="del('admin/courses/${c.id}')" aria-label="O'chirish">${ic('x')}</button></div>`).join('')}
+  grp: () => `<h1>Kurs va guruhlar</h1><p class=muted style="margin-bottom:10px">Ingliz tili rejimi yoqilgan kursning guruhlarida o'quvchida «Darslik» (uyga vazifa rasmi), o'qituvchida hisobot varag'i ishlaydi.</p><div class=card><input id=cn placeholder="Kurs nomi (Ingliz tili, IT...)"><label class=chk style="margin-bottom:8px"><input type=checkbox id=ce> Ingliz tili rejimi (darslik uyga vazifasi + hisobot varag'i)</label><button class=btn onclick="add('admin/courses',{name:v('cn'),is_english:$('#ce').checked})">Kurs qo'shish</button></div>
+${C.map(c => `<div class="card row c-lil"><b>${e(c.name)}</b><button class="pill ${c.is_english ? 'ok' : 'sb'}" onclick="engT(${c.id},${!c.is_english})">${c.is_english ? 'Ingliz tili rejimi: yoqilgan' : 'Ingliz tili rejimini yoqish'}</button><button class=x onclick="del('admin/courses/${c.id}')" aria-label="O'chirish">${ic('x')}</button></div>`).join('')}
 <div class=card><select id=gc>${opt(C)}</select><input id=gn placeholder="Guruh nomi"><input id=gs placeholder="Jadval (Du-Chor-Ju 18:00)"><button class=btn onclick="add('admin/groups',{course_id:v('gc'),name:v('gn'),schedule:v('gs')})">Guruh qo'shish</button></div>
-${G.map(g => `<div class=card><div class=row><div><b>${e(g.name)}</b><div class=muted>${e(g.cname)} · ${e(g.schedule)}</div></div><button class=x onclick="del('admin/groups/${g.id}')" aria-label="O'chirish">${ic('x')}</button></div>
-${ME.role === 'admin' ? `<select style="margin:10px 0 0" onchange="setT(${g.id},this.value)"><option value="">O'qituvchi biriktirilmagan</option>${ST.filter(t => t.role === 'teacher').map(t => `<option value="${t.id}" ${t.id === g.teacher_id ? 'selected' : ''}>${e(t.full_name)}</option>`).join('')}</select>` : `<div class=muted>${e(g.tname || '')}</div>`}</div>`).join('')}`,
+${G.map(g => `<div class=card><div class=row><div><b>${e(g.name)}</b><div class=muted>${e(g.cname)} · ${e(g.schedule)}${g.english ? ' · Ingliz tili rejimi' : ''}</div></div><button class=x onclick="del('admin/groups/${g.id}')" aria-label="O'chirish">${ic('x')}</button></div>
+${ME.role === 'admin' ? `<select style="margin:10px 0 0" onchange="setT(${g.id},this.value)"><option value="">O'qituvchi biriktirilmagan</option>${ST.map(t => `<option value="${t.id}" ${t.id === g.teacher_id ? 'selected' : ''}>${e(t.full_name)}${t.role === 'manager' ? ' (menejer)' : ''}</option>`).join('')}</select>` : `<div class=muted>${e(g.tname || '')}</div>`}</div>`).join('')}`,
   stu: async () => {
     const S = SL = await api('admin/students'), cs = can('students');
     return `<h1>O'quvchilar</h1>` + (cs ? `<div class=card><input id=sn placeholder="Ism familiya"><input id=sp type=tel placeholder="Telefon (+998...)"><input id=sw placeholder="Parol"><select id=sg><option value="">Guruhsiz</option>${gopt()}</select><input id=sf type=number placeholder="Oylik to'lov (so'm)"><input id=sc placeholder="Do'st promo-kodi (ixtiyoriy)">
@@ -58,7 +60,7 @@ ${cs ? `<div class=tools><button class=x onclick="editStu(${s.id})" aria-label="
   att: () => `<h1>Davomat</h1><div class=card><select id=ag>${gopt()}</select><input id=ad type=date value="${today()}"><button class=btn onclick=loadAtt()>Ko'rsatish</button></div><div id=al></div>`,
   rep: async () => {
     const L = await api('admin/reports'), send = can('report_send'), view = can('reports');
-    return `<h1>Dars hisobotlari</h1>` + (send ? `<div class=card><select id=rg>${gopt()}</select><input id=rd type=date value="${today()}"><input id=rt placeholder="Dars mavzusi"><textarea id=rh rows=2 placeholder="Uyga vazifa (ixtiyoriy, o'quvchilarga ham chiqadi)"></textarea><textarea id=rn rows=2 placeholder="Izoh (ixtiyoriy)"></textarea>
+    return `<h1>Dars hisobotlari</h1>` + (send ? `<div class=card><select id=rg>${gopt(myG())}</select><input id=rd type=date value="${today()}"><input id=rt placeholder="Dars mavzusi"><textarea id=rh rows=2 placeholder="Uyga vazifa (ixtiyoriy, o'quvchilarga ham chiqadi)"></textarea><textarea id=rn rows=2 placeholder="Izoh (ixtiyoriy)"></textarea>
 <p class=muted style="margin-bottom:8px">Davomatni avval belgilang, kelgan va kelmaganlar soni avtomatik chiqadi.</p><button class=btn onclick="add('admin/reports',{group_id:v('rg'),day:v('rd'),topic:v('rt'),homework:v('rh'),note:v('rn')})">Hisobotni yuborish</button></div>` : '')
       + (L.map(r => `<div class="card ${view && !r.seen ? 'c-mus' : ''}"><div class=row><b>${e(r.gname)}</b><span class=muted style="color:inherit">${r.day}</span></div><h2>${e(r.topic)}</h2><div class=muted style="color:inherit">${e(r.teacher)} · Keldi: ${r.present} · Kelmadi: ${r.absent}</div>
 ${r.homework ? `<p>Vazifa: ${e(r.homework)}</p>` : ''}${r.note ? `<p>${e(r.note)}</p>` : ''}${view && !r.seen ? `<button class="pill ok" style="margin-top:8px" onclick="seen(${r.id})">${ic('check')} Ko'rildi</button>` : ''}</div>`).join('') || `<p class=muted>Hisobot yo'q.</p>`);
@@ -75,9 +77,9 @@ ${A.map(a => `<div class="card row"><div><span class="pill ok">${a.kind === 'vaz
 ${x.friends.map(f => `<div class=row style="margin-top:8px"><span>${e(f.name)}</span><button class="pill ${f.paid ? 'ok' : 'sb'}" onclick="bonus(${f.id})">${f.paid ? 'Bonus berildi' : 'Bonus berish'}</button></div>`).join('')}</div>`).join('');
   },
   staff: () => `<h1>Xodimlar</h1><div class=card><input id=fn placeholder="Ism familiya"><input id=fp type=tel placeholder="Telefon (+998...)"><input id=fw placeholder="Parol"><select id=fr onchange="defp(this.value)"><option value=teacher>O'qituvchi</option><option value=manager>Menejer</option></select>
-<div style="margin-bottom:8px">${chk('np', DEF.teacher)}</div><button class=btn onclick=addStaff()>Xodim qo'shish</button></div>
+<div id=npl style="margin-bottom:8px">${chk('np', DEF.teacher, 'teacher')}</div><button class=btn onclick=addStaff()>Xodim qo'shish</button></div>
 ${ST.map(s => `<div class=card data-id="${s.id}"><div class=row><div><b>${e(s.full_name)}</b><div class=muted>${e(s.phone)} · ${s.role === 'teacher' ? "O'qituvchi" : 'Menejer'}</div></div><button class=x onclick="del('admin/staff/${s.id}')" aria-label="O'chirish">${ic('x')}</button></div>
-<div style="margin:8px 0">${chk('p' + s.id, (s.perms || '').split(','))}</div><input class=npw placeholder="Yangi parol (ixtiyoriy)"><button class=btn onclick="saveStaff(${s.id})">Saqlash</button></div>`).join('')}`
+<div style="margin:8px 0">${chk('p' + s.id, (s.perms || '').split(','), s.role)}</div><input class=npw placeholder="Yangi parol (ixtiyoriy)"><button class=btn onclick="saveStaff(${s.id})">Saqlash</button></div>`).join('')}`
 };
 let VL = [];
 R.mod = async () => {
@@ -111,7 +113,7 @@ async function saveMod() { try { await api('admin/vocab/group/' + v('mg'), 'POST
 let AU = null;
 const lastSat = () => { const d = new Date(Date.now() + 5 * 36e5), k = (d.getUTCDay() + 1) % 7; return new Date(d - k * 864e5).toISOString().slice(0, 10); };
 const sel = (l, c) => l.map(x => { const [k, t] = x.split(/:(.*)/); return `<option value="${k}" ${k === (c || '') ? 'selected' : ''}>${t || '—'}</option>`; }).join('');
-async function engT(id, on) { try { await api('admin/courses/' + id, 'PATCH', { is_english: on }); toast('Saqlandi'); } catch (x) { toast(x.message); } }
+async function engT(id, on) { try { await api('admin/courses/' + id, 'PATCH', { is_english: on }); toast(on ? 'Ingliz tili rejimi yoqildi' : "Ingliz tili rejimi o'chirildi"); go(tab); } catch (x) { toast(x.message); } }
 R.hw = () => `<h1>Uyga vazifalar</h1><div class=card><select id=hg onchange=loadHW()><option value="">Hamma guruhlar</option>${G.filter(g => g.english).map(g => `<option value="${g.id}">${e(g.name)}</option>`).join('')}</select>
 <select id=hu onchange=loadHW()><option value="">Hamma unitlar</option>${UNITS.map((u, i) => `<option value="${i + 1}">Unit ${i + 1}</option>`).join('')}</select>
 <select id=hs onchange=loadHW()><option value=submitted>Tekshirilmaganlar</option><option value="">Hammasi</option><option value=accepted>Qabul qilinganlar</option><option value=redo>Qayta bajarishga</option></select></div><div id=hl></div>`;
@@ -128,8 +130,8 @@ async function rv(id, s) { try { await api('admin/homework/' + id, 'PATCH', { st
 // Ingliz tili guruhlari: o'qituvchi dars hisoboti varag'i (qog'oz blankaning raqamli shakli)
 const repOld = R.rep;
 R.rep = async () => {
-  const eg = G.filter(g => g.english), send = can('report_send'), L = eg.length ? await api('admin/reports/audit/list').catch(() => []) : [];
-  const au = eg.length ? `<div class=card><h2>Ingliz tili: hisobot varag'i</h2>${send ? `<select id=ag3>${eg.map(g => `<option value="${g.id}">${e(g.name)}</option>`).join('')}</select><input type=date id=aw value="${lastSat()}"><p class=muted style="margin-bottom:8px">Hafta boshlanishi: shanba sanasi</p><button class=btn onclick=openAudit()>Varaqni ochish</button>` : ''}
+  const eg = G.filter(g => g.english), mine = eg.filter(g => ME.role === 'admin' || g.teacher_id === ME.id), send = can('report_send'), L = eg.length ? await api('admin/reports/audit/list').catch(() => []) : [];
+  const au = eg.length ? `<div class=card><h2>Ingliz tili: hisobot varag'i</h2>${send && !mine.length ? `<p class=muted>Sizga hali guruh biriktirilmagan: admin guruhni sizga biriktirishi kerak.</p>` : ''}${send && mine.length ? `<select id=ag3>${mine.map(g => `<option value="${g.id}">${e(g.name)}</option>`).join('')}</select><input type=date id=aw value="${lastSat()}"><p class=muted style="margin-bottom:8px">Hafta boshlanishi: shanba sanasi</p><button class=btn onclick=openAudit()>Varaqni ochish</button>` : ''}
 ${L.map(x => `<div class=row style="margin-top:10px"><div><b>${e(x.gname)}</b><div class=muted>${x.week} · ${e(x.teacher)}</div></div><button class="pill ${x.accepted ? 'ok' : 'sb'}" onclick="openAudit(${x.group_id},'${x.week}')">${x.accepted ? 'Qabul qilingan' : 'Ochish'}</button></div>`).join('')}<div id=au style="margin-top:14px"></div></div>` : '';
   return au + await repOld();
 };
@@ -171,6 +173,39 @@ function auData() {
 }
 async function saveAudit() { try { await api('admin/reports/audit', 'POST', { group_id: AU.gid, week: AU.wk, data: auData() }); toast('Hisobot yuborildi'); go(tab); } catch (x) { toast(x.message); } }
 async function acceptAudit(id) { try { await api(`admin/reports/audit/${id}/accept`, 'PATCH'); toast('Qabul qilindi'); openAudit(AU.gid, AU.wk); } catch (x) { toast(x.message); } }
+let SKD = null;
+const skStudents = c => {
+  const g = SKD.cmap[c.id], pool = SKD.crm.filter(x => x.group_id == g);
+  return g ? c.students.map(s => `<div class=row style="margin-top:8px"><span style="min-width:110px">${e(s.name)}</span><select onchange="SKD.smap['${s.id}']=this.value" style="margin:0"><option value="">— bog'lanmagan —</option>${pool.map(x => `<option value="${x.id}" ${SKD.smap[s.id] == x.id ? 'selected' : ''}>${e(x.full_name)}</option>`).join('')}</select></div>`).join('') : `<p class=muted style="margin-top:8px">Avval CRM guruhini tanlang.</p>`;
+};
+const skHTML = () => `<h1>Skoring</h1><div class=card><b>Oxirgi sinxron:</b> ${new Date(SKD.snap.updated).toLocaleString('uz')}<div class=muted>${SKD.snap.courses} guruh · ${SKD.snap.students} o'quvchi · ${SKD.snap.days} ta kunlik yozuv</div></div>
+<div class=card><p class=muted style="margin-bottom:10px">Skoring guruhini CRM guruhiga, o'quvchisini CRM o'quvchisiga bog'lang. Bog'langan o'quvchi o'z natijasi va reytingini ilovada ko'radi.</p><button class=btn onclick=skAuto()>Ismlar bo'yicha avto moslashtirish</button></div>
+${SKD.courses.map(c => `<div class=card data-lc="${c.id}"><h2>${e(c.name)}</h2><select onchange="skGroup(this)"><option value="">CRM guruhi tanlanmagan</option>${SKD.groups.map(g => `<option value="${g.id}" ${SKD.cmap[c.id] == g.id ? 'selected' : ''}>${e(g.cname)} — ${e(g.name)}</option>`).join('')}</select><div class=sks>${skStudents(c)}</div></div>`).join('')}
+<button class=btn onclick=skSave()>Bog'lashni saqlash</button>`;
+R.sk = async () => {
+  SKD = await api('admin/scoring');
+  return SKD.snap ? skHTML() : `<h1>Skoring</h1><div class=card><h2>Ma'lumot hali kelmagan</h2><p class=muted>Noutbukdagi skoring ilovasida «Sinxron» bo'limidan «Serverga yuborish» ni bosing. Railway'da SYNC_KEY o'zgaruvchisi o'rnatilgan bo'lishi kerak.</p></div>`;
+};
+function skGroup(sel) { const box = sel.closest('[data-lc]'), c = SKD.courses.find(x => x.id === box.dataset.lc); SKD.cmap[c.id] = sel.value; box.querySelector('.sks').innerHTML = skStudents(c); }
+function skAuto() {
+  const norm = s => String(s).toLowerCase().replace(/[’'‘`ʻʼ]/g, '').split(/[^a-zа-яёўқғҳ0-9]+/).filter(Boolean);
+  const used = new Set(Object.values(SKD.smap).map(String)); let n = 0;
+  SKD.courses.forEach(c => {
+    const g = SKD.cmap[c.id]; if (!g) return;
+    const pool = SKD.crm.filter(x => x.group_id == g);
+    c.students.forEach(s => {
+      if (SKD.smap[s.id]) return;
+      const lt = norm(s.name), cand = pool.filter(x => { const ct = norm(x.full_name); return !used.has(String(x.id)) && lt.every(t => t.length > 1 ? ct.includes(t) : ct.some(y => y.startsWith(t))); });
+      if (cand.length === 1) { SKD.smap[s.id] = String(cand[0].id); used.add(String(cand[0].id)); n++; }
+    });
+  });
+  $('#main').innerHTML = skHTML(); toast(n + " ta o'quvchi moslashtirildi (saqlashni unutmang)");
+}
+async function skSave() {
+  const courses = {}, students = {};
+  SKD.courses.forEach(c => { if (SKD.cmap[c.id]) { courses[c.id] = SKD.cmap[c.id]; c.students.forEach(s => { if (SKD.smap[s.id]) students[s.id] = SKD.smap[s.id]; }); } });
+  try { await api('admin/scoring/map', 'POST', { courses, students }); toast(Object.keys(students).length + " ta o'quvchi bog'landi"); } catch (x) { toast(x.message); }
+}
 async function loadAtt() {
   const r = await api(`admin/attendance?group_id=${v('ag')}&date=${v('ad')}`);
   $('#al').innerHTML = r.map(s => `<div class=card data-id="${s.id}"><b>${e(s.full_name)}</b><div class=seg>${[['keldi', 'Keldi'], ['kelmadi', 'Kelmadi'], ['sababli', 'Sababli']].map(([k, l]) => `<button data-v=${k} class="${s.status === k ? 'on ' + k : ''}" onclick="seg(this)">${l}</button>`).join('')}<input type=number class=sc value="${s.score}" min=0 max=100></div></div>`).join('')
