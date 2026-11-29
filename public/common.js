@@ -53,6 +53,7 @@ function toast(t) { const d = document.createElement('div'); d.className = 'toas
 async function out() { try { await api('logout', 'POST'); } catch { } try { Object.keys(localStorage).filter(k => k.startsWith('c:')).forEach(k => localStorage.removeItem(k)); } catch { } location.href = '/'; }
 const refreshBtn = () => `<button class=ibtn onclick="_c.clear();location.reload()" aria-label="Yangilash">${ic('refresh')}</button>`;
 function nav(T, cur, fn) {
+  $('#nav').className = Object.keys(T).length > 6 ? 'many' : '';
   $('#nav').innerHTML = Object.entries(T).map(([k, v]) => `<button id="n${k}" onclick="${fn}('${k}')" class="${k === cur ? 'on' : ''}">${ic(v[0])}<small>${v[1]}</small></button>`).join('');
 }
 // Darslik (Beginner Intensive): 10 ta unit, har birida uyga vazifa 4 ta topshiriqdan iborat
