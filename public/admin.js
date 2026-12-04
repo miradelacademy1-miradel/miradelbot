@@ -178,7 +178,7 @@ const skStudents = c => {
   const g = SKD.cmap[c.id], pool = SKD.crm.filter(x => x.group_id == g);
   return g ? c.students.map(s => `<div class=row style="margin-top:8px"><span style="min-width:110px">${e(s.name)}</span><select onchange="SKD.smap['${s.id}']=this.value" style="margin:0"><option value="">— bog'lanmagan —</option>${pool.map(x => `<option value="${x.id}" ${SKD.smap[s.id] == x.id ? 'selected' : ''}>${e(x.full_name)}</option>`).join('')}</select></div>`).join('') : `<p class=muted style="margin-top:8px">Avval CRM guruhini tanlang.</p>`;
 };
-const skHTML = () => `<h1>Skoring</h1><div class=card><b>Oxirgi sinxron:</b> ${new Date(SKD.snap.updated).toLocaleString('uz')}<div class=muted>${SKD.snap.courses} guruh · ${SKD.snap.students} o'quvchi · ${SKD.snap.days} ta kunlik yozuv</div></div>
+const skHTML = () => `<h1>Skoring</h1><div class=card><b>Oxirgi sinxron:</b> ${new Date(SKD.snap.updated).toLocaleString('uz')}<div class=muted>${SKD.snap.courses} guruh · ${SKD.snap.students} o'quvchi · ${SKD.snap.days} ta kunlik yozuv</div></div>${SKD.rank.length ? `<div class=card><h2>Oylik reyting (top 10)</h2>${SKD.rank.map(x => `<div class=row style="margin-top:6px"><span>#${x.rank} ${e(x.name)} <span class=muted>${e(x.cname)}</span></span><b>${x.avg}%</b></div>`).join('')}</div>` : ''}
 <div class=card><p class=muted style="margin-bottom:10px">Skoring guruhini CRM guruhiga, o'quvchisini CRM o'quvchisiga bog'lang. Bog'langan o'quvchi o'z natijasi va reytingini ilovada ko'radi.</p><button class=btn onclick=skAuto()>Ismlar bo'yicha avto moslashtirish</button></div>
 ${SKD.courses.map(c => `<div class=card data-lc="${c.id}"><h2>${e(c.name)}</h2><select onchange="skGroup(this)"><option value="">CRM guruhi tanlanmagan</option>${SKD.groups.map(g => `<option value="${g.id}" ${SKD.cmap[c.id] == g.id ? 'selected' : ''}>${e(g.cname)} — ${e(g.name)}</option>`).join('')}</select><div class=sks>${skStudents(c)}</div></div>`).join('')}
 <button class=btn onclick=skSave()>Bog'lashni saqlash</button>`;
@@ -208,6 +208,10 @@ async function skSave() {
 }
 async function loadAtt() {
   const r = await api(`admin/attendance?group_id=${v('ag')}&date=${v('ad')}`);
+  if (r.length && r[0].src === 'local') {
+    $('#al').innerHTML = `<p class=muted style="margin-bottom:8px">Asosiy manba: skoring ilovasi (noutbuk). Bu yerda faqat ko'rinadi, o'zgartirish skoring ilovasida. Yangilangan: ${new Date(r[0].updated).toLocaleString('uz')}</p>` + r.map(s => `<div class=card style="padding:14px 20px;margin-bottom:8px"><div class=row><b>${e(s.full_name)}</b><span class="pill ${s.status === 'keldi' && !s.late ? 'ok' : s.status === 'kelmadi' ? 'bad' : 'sb'}">${s.status ? (s.late ? 'Kechikdi' : s.status === 'keldi' ? 'Keldi' : 'Kelmadi') : "Yozuv yo'q"}</span></div>${s.status ? `<div class=muted style="margin-top:6px;line-height:1.7">${[['Kelish', s.kelish], ['Topshiriq', s.topshiriq], ['Uyga vazifa', s.uyga], ...s.extras.map(z => [z.name, z.score])].map(([l, v]) => `${e(l)}: <b>${v == null ? '—' : v + '%'}</b>`).join(' · ')}</div>` : ''}</div>`).join('');
+    return;
+  }
   $('#al').innerHTML = r.map(s => `<div class=card data-id="${s.id}"><b>${e(s.full_name)}</b><div class=seg>${[['keldi', 'Keldi'], ['kelmadi', 'Kelmadi'], ['sababli', 'Sababli']].map(([k, l]) => `<button data-v=${k} class="${s.status === k ? 'on ' + k : ''}" onclick="seg(this)">${l}</button>`).join('')}<input type=number class=sc value="${s.score}" min=0 max=100></div></div>`).join('')
     + (r.length ? '<button class=btn onclick=saveAtt()>Saqlash</button>' : "<p class=muted>Bu guruhda o'quvchi yo'q.</p>");
 }
