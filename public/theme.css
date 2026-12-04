@@ -27,26 +27,30 @@ input,select,textarea{width:100%;padding:14px 18px;border:0;border-radius:99px;b
 .ibtn{width:44px;height:44px;border-radius:50%;border:0;background:var(--cream);color:inherit;display:inline-grid;place-items:center;cursor:pointer}
 .x{color:inherit;display:grid}.pill svg,.btn svg{width:15px;height:15px;vertical-align:-3px}.btn svg{width:18px;height:18px;margin-right:4px}
 .sb{background:#FFE9A8;color:#6b4e00}
-/* ===== Kumush-qora shisha (glass) mavzusi ===== */
-[data-theme=glass]{--cream:#ffffff14;--ring:#E6E9EE;--ring-bg:#ffffff22;color-scheme:dark}
-[data-theme=glass] body{background:radial-gradient(620px 420px at 90% -5%,#9aa1ae55,transparent 65%),radial-gradient(520px 520px at -10% 65%,#6b7280480,transparent 65%),#0a0b0e;background-attachment:fixed;color:#E8EAEE}
-[data-theme=glass] .card,[data-theme=glass] #nav,[data-theme=glass] .toast,[data-theme=glass] .ibtn{backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%)}
-[data-theme=glass] .card,[data-theme=glass] .ibtn{background:linear-gradient(145deg,#ffffff1f,#ffffff08);border:1px solid #ffffff26;box-shadow:0 8px 32px #0009,inset 0 1px 0 #ffffff26;color:#E8EAEE}
-[data-theme=glass] .c-teal,[data-theme=glass] .c-lil,[data-theme=glass] .c-ink{background:linear-gradient(145deg,#ffffff2e,#ffffff0d);color:#fff}
-[data-theme=glass] .c-coral{background:linear-gradient(145deg,#ffffff45,#ffffff14);border-color:#ffffff55;color:#fff}
-[data-theme=glass] .c-mus{background:linear-gradient(145deg,#eef0f4,#a4aab6);color:#0b0c0f;border-color:#fff8}
-[data-theme=glass] input,[data-theme=glass] select,[data-theme=glass] textarea{background:#ffffff12;border:1px solid #ffffff26;color:#fff}
-[data-theme=glass] ::placeholder{color:#ffffff80}[data-theme=glass] option{color:#111}
-[data-theme=glass] .btn{background:linear-gradient(145deg,#f1f3f7,#a9afbb);color:#0b0c0f}
-[data-theme=glass] #nav{background:#0d0e12b8;border:1px solid #ffffff26}
-[data-theme=glass] #nav button{color:#ffffff99}
-[data-theme=glass] #nav .on{background:linear-gradient(145deg,#f1f3f7,#a9afbb);color:#0b0c0f}
-[data-theme=glass] .seg button{background:#ffffff14;color:#fff;border:1px solid #ffffff1f}
-[data-theme=glass] .seg .on.keldi{background:#e4e7ee;color:#0b0c0f}[data-theme=glass] .seg .on.kelmadi{background:#3a3e47;color:#ff9aa8}[data-theme=glass] .seg .on.sababli{background:#9aa0ab;color:#0b0c0f}
-[data-theme=glass] .ok{background:#e4e7ee;color:#0b0c0f}[data-theme=glass] .sb{background:#ffffff1f;color:#fff}
-[data-theme=glass] .bad{background:#2a2d34;color:#ff9aa8;border:1px solid #ff9aa855}
-[data-theme=glass] .toast{background:#e8eaee;color:#0b0c0f}
-[data-theme=glass] :focus-visible{outline-color:#E6E9EE}
+/* ===== Ko'k-qizil yumshoq (soft UI) mavzusi — ichki nomi: glass ===== */
+[data-theme=glass]{--cream:#e3e7fa;--ring:#35b6ff;--ring-bg:#ffffff2e;--mus:#ffc2c8;--ink:#0b1445;color-scheme:light}
+[data-theme=glass] body{background:radial-gradient(520px 420px at 100% 100%,#f23c4766,transparent 62%),radial-gradient(620px 440px at 0% 0%,#2aa4ff55,transparent 60%),linear-gradient(165deg,#1f57bd 0%,#12338f 48%,#081a56 100%);background-attachment:fixed;color:#e9efff}
+[data-theme=glass] .card,[data-theme=glass] .ibtn{background:linear-gradient(160deg,#f6f7ff,#e1e5f9);color:#0f1a4d;border:0;box-shadow:0 16px 34px #040f4666,inset 0 2px 0 #ffffffd9,inset 0 -3px 8px #b9c2ee80}
+[data-theme=glass] .rk{color:#0f1a4d}
+[data-theme=glass] .c-teal,[data-theme=glass] .c-ink{background:radial-gradient(280px 220px at 100% 0%,#1da1f2b3,transparent 65%),linear-gradient(170deg,#0d2c8c,#06154a);color:#fff;box-shadow:0 18px 38px #02082e99,inset 0 1px 0 #ffffff40}
+[data-theme=glass] .c-coral{background:linear-gradient(160deg,#e0394a,#d51f30);color:#fff;box-shadow:0 14px 30px #b30f2a66,inset 0 1px 0 #ffffff55}
+[data-theme=glass] .c-mus{background:linear-gradient(160deg,#2272e6,#1456d8);color:#fff;box-shadow:0 14px 30px #0b3aa866,inset 0 1px 0 #ffffff55}
+[data-theme=glass] .c-lil{background:linear-gradient(160deg,#b8338a,#7a2a9a);color:#fff;box-shadow:0 14px 30px #5a1a7a66,inset 0 1px 0 #ffffff55}
+[data-theme=glass] input,[data-theme=glass] select,[data-theme=glass] textarea{background:#e3e7fa;color:#0f1a4d;border:0;box-shadow:inset 3px 3px 7px #b7c0ea,inset -3px -3px 7px #ffffffd9}
+[data-theme=glass] ::placeholder{color:#5a6396}
+[data-theme=glass] .btn{background:linear-gradient(160deg,#e8404e,#d51f30);color:#fff;box-shadow:0 10px 22px #b30f2a55,inset 0 1px 0 #ffffff66}
+[data-theme=glass] #nav{background:linear-gradient(160deg,#16257a,#0a1450);border:0;box-shadow:0 14px 30px #02082e99,inset 0 1px 0 #ffffff2e}
+[data-theme=glass] #nav button{color:#aebcf5}
+[data-theme=glass] #nav .on{background:linear-gradient(160deg,#e8404e,#d51f30);color:#fff;box-shadow:0 6px 14px #b30f2a66}
+[data-theme=glass] .seg button{background:#e3e7fa;color:#0f1a4d;border:0;box-shadow:inset 2px 2px 5px #b7c0ea,inset -2px -2px 5px #ffffffd9}
+[data-theme=glass] .seg .on.keldi{background:linear-gradient(160deg,#2272e6,#1456d8);color:#fff;box-shadow:none}
+[data-theme=glass] .seg .on.kelmadi{background:linear-gradient(160deg,#e8404e,#d51f30);color:#fff;box-shadow:none}
+[data-theme=glass] .seg .on.sababli{background:#c9cff2;color:#1c2766;box-shadow:none}
+[data-theme=glass] .ok{background:#d3e7ff;color:#0b3a8a}
+[data-theme=glass] .bad{background:#ffd9dd;color:#b3122a;border:0}
+[data-theme=glass] .sb{background:#dfe2f8;color:#2a3470}
+[data-theme=glass] .toast{background:#0b1445;color:#fff;box-shadow:0 10px 24px #02082e88}
+[data-theme=glass] :focus-visible{outline-color:#ff5560}
 #nav{overflow-x:auto;scrollbar-width:none}#nav::-webkit-scrollbar{display:none}#nav button{flex:1 0 auto}
 .chk{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px}.chk input{width:auto;margin:0}
 textarea{border-radius:24px}
