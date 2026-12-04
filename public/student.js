@@ -2,14 +2,14 @@ const T = { home: ['home', 'Bosh'], top: ['trophy', 'Reyting'], mod: ['grid', 'M
 let D;
 const R = {
   home: () => {
-    const a = D.att, m = D.me, k = a.filter(x => x.status === 'keldi').length, p = a.length ? Math.round(k * 100 / a.length) : 0, sc = a.reduce((s, x) => s + x.score, 0);
+    const a = D.att, m = D.me, k = a.filter(x => x.status === 'keldi').length, p = a.length ? Math.round(k * 100 / a.length) : 0, sc = a.reduce((s, x) => s + (x.score || 0), 0);
     const st = { keldi: 'Keldi', kelmadi: 'Kelmadi', sababli: 'Sababli' };
     return `<div class=row><h1>Salom, ${e(m.full_name.split(' ')[0])}</h1><div class=tools>${refreshBtn()}${themeBtn()}<button class=ibtn onclick=out() aria-label="Chiqish">${ic('out')}</button></div></div>
 <div class="card c-teal row"><div><div class=muted style="color:#fff">Davomat</div><div class=big>${p}%</div><div class=muted style="color:#fff">${e(m.gname || 'Guruhsiz')}</div></div>
 <svg width=120 height=120 viewBox="0 0 120 120"><circle cx=60 cy=60 r=52 fill=none style="stroke:var(--ring-bg)" stroke-width=14 /><circle cx=60 cy=60 r=52 fill=none style="stroke:var(--ring)" stroke-width=14 stroke-linecap=round stroke-dasharray="${p * 3.267} 327" transform="rotate(-90 60 60)"/></svg></div>
-<div class=grid><div class="card c-mus"><div class=muted>Ball</div><div class=big style="font-size:46px">${sc}</div></div><div class="card c-lil"><div class=muted style="color:#fff">Darslar</div><div class=big style="font-size:46px">${a.length}</div></div></div>
+${D.src === 'local' ? critCard(D.crit, a.length) : `<div class=grid><div class="card c-mus"><div class=muted>${D.src === 'local' ? "O'rtacha ball" : 'Ball'}</div><div class=big style="font-size:46px">${sc}</div></div><div class="card c-lil"><div class=muted style="color:#fff">Darslar</div><div class=big style="font-size:46px">${a.length}</div></div></div>`}
 <div class="card ${m.debt ? 'c-coral' : ''}" style="margin-top:12px"><b style="font-size:20px">${m.debt ? "Qarzdor" : "To'langan"}</b><div class=muted style="color:inherit">Keyingi to'lov: ${m.next_payment} · ${Number(m.monthly_fee).toLocaleString('uz')} so'm</div></div>
-<h2>Oxirgi darslar</h2>${a.slice(0, 8).map(x => `<div class="card row" style="padding:14px 20px;margin-bottom:8px"><span>${x.day}</span><span class="pill ${x.status === 'keldi' ? 'ok' : x.status === 'kelmadi' ? 'bad' : 'sb'}">${st[x.status] || x.status}</span><b>${x.score} ball</b></div>`).join('') || '<p class=muted>Hali dars belgilanmagan.</p>'}`;
+<h2>Oxirgi darslar</h2>${a.slice(0, 8).map(x => `<div class=card style="padding:14px 20px;margin-bottom:8px"><div class=row><b>${x.day}</b><span class="pill ${x.status === 'keldi' && !x.late ? 'ok' : x.status === 'kelmadi' ? 'bad' : 'sb'}">${x.late ? 'Kechikdi' : st[x.status] || x.status}</span></div>${D.src === 'local' ? `<div class=muted style="margin-top:8px;color:inherit;line-height:1.7">${chips(x)}</div>` : `<div class=muted>${x.score} ball</div>`}</div>`).join('') || '<p class=muted>Hali dars belgilanmagan.</p>'}`;
   },
   top: async () => {
     const r = await api('student/leaderboard'), cl = ['c-coral', '', 'c-mus'];
@@ -24,6 +24,12 @@ R.mod = async () => {
   const on = m && m.open;
   return `<h1>Modullar</h1><div class="card ${on ? 'c-teal' : ''}"><h2>Lug'at testi</h2><p class=muted style="color:inherit">${on ? m.levels.length + " ta daraja ochiq" : "Hozircha yopiq. O'qituvchingiz ochganda shu yerda ko'rinadi."}</p>${on ? `<a class=btn style="display:block;text-align:center;text-decoration:none;margin-top:12px" href="/modules/lugat.html">Ochish</a>` : ''}</div>`;
 };
+const pc = v => v == null ? '—' : v + '%';
+function critBars(c) {
+  return [['Darsga kelish', c.kelish], ['Topshiriq', c.topshiriq], ['Uyga vazifa', c.uyga], ...c.extras.map(x => [x.name, x.avg])].map(([l, v]) => `<div style="margin:10px 0 4px"><div class=row><span>${e(l)}</span><b style="color:${skCol(v)}">${pc(v)}</b></div><div style="height:8px;border-radius:9px;background:#00000018;overflow:hidden;margin-top:4px"><i style="display:block;height:100%;width:${v || 0}%;background:${skCol(v)}"></i></div></div>`).join('');
+}
+const critCard = (c, n) => `<div class=card style="margin-bottom:12px"><div class=muted style="margin-bottom:4px">Nimalardan foiz olgansiz · oxirgi ${n} ta dars</div>${critBars(c)}</div>`;
+const chips = x => [['Kelish', x.kelish], ['Topshiriq', x.topshiriq], ['Uyga vazifa', x.uyga], ...(x.extras || []).map(z => [z.name, z.score])].map(([l, v]) => `${e(l)}: <b style="color:${skCol(v)}">${pc(v)}</b>`).join(' · ');
 let skm = '', skv = 'group';
 const MN = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
 const skCol = p => p == null ? '#9ca3af' : p >= 90 ? '#16a34a' : p >= 75 ? '#2563eb' : p >= 60 ? '#f59e0b' : '#dc2626';
@@ -39,7 +45,8 @@ ${empty ? `<div class=card><h2>Bu oy natija hali yo'q</h2><p class=muted>Dars na
 <svg width=110 height=110 viewBox="0 0 120 120"><circle cx=60 cy=60 r=52 fill=none style="stroke:var(--ring-bg)" stroke-width=14 /><circle cx=60 cy=60 r=52 fill=none style="stroke:var(--ring)" stroke-width=14 stroke-linecap=round stroke-dasharray="${m.avg * 3.267} 327" transform="rotate(-90 60 60)"/></svg></div>
 <div class=grid><div class="card c-mus"><div class=muted>Guruhda</div><div class=big style="font-size:40px">#${m.rg || '—'}</div><div class=muted>${s.top.group.size} ta o'quvchidan</div></div><div class="card c-lil"><div class=muted style="color:#fff">Markazda</div><div class=big style="font-size:40px">#${m.rc || '—'}</div><div class=muted style="color:#fff">${s.top.center.size} ta o'quvchidan</div></div></div>
 <div class=grid style="margin-top:12px"><div class=card><div class=muted>Davomat</div><div class=big style="font-size:36px">${m.att == null ? '—' : m.att + '%'}</div></div><div class=card><div class=muted>Uyga vazifa</div><div class=big style="font-size:36px">${m.tasks.done}/${m.tasks.given}</div></div></div>
-<div class=card style="margin-top:12px"><div class=muted style="margin-bottom:8px">Kunlik natijalar (${m.n} kun)</div><div style="display:flex;align-items:flex-end;gap:4px;height:90px">${s.daily.map(x => `<div title="${x.d.slice(8)}.${x.d.slice(5, 7)}: ${x.s}%" style="flex:1;height:${Math.max(5, x.s)}%;background:${skCol(x.s)};border-radius:6px"></div>`).join('')}</div></div>`}
+<div class=card style="margin-top:12px"><div class=muted style="margin-bottom:4px">Nimalardan foiz olgansiz (oy bo'yicha o'rtacha · ${m.n} ta dars)</div>${critBars(s.crit)}</div>
+<div class=card style="margin-top:12px"><div class=muted style="margin-bottom:6px">Kunlar bo'yicha</div>${s.days.map(x => `<div style="padding:8px 0;border-bottom:1px solid #00000012"><b>${x.d.slice(8)}.${x.d.slice(5, 7)}</b> <span class=muted style="color:inherit;line-height:1.8">${chips(x)}</span></div>`).join('')}</div>`}
 <div class=row style="margin:14px 0 8px"><h2 style="margin:0">Reyting jadvali</h2><div class=tools><button class="pill ${skv === 'group' ? 'ok' : 'sb'}" onclick="skView('group')">Guruh</button><button class="pill ${skv === 'center' ? 'ok' : 'sb'}" onclick="skView('center')">Markaz</button></div></div>
 <div class=card style="padding:14px">${L.list.length ? L.list.map(x => `<div class=rk style="${x.me ? 'outline:3px solid var(--ring);' : ''}background:${x.rank === 1 ? 'var(--mus)' : 'var(--cream)'}"><span>#${x.rank} ${e(x.name)}</span><span style="color:${skCol(x.avg)}">${x.avg}%</span></div>`).join('') : `<p class=muted>Hali reyting yo'q.</p>`}</div>
 <p class=muted style="text-align:center;margin-top:8px">Yangilangan: ${new Date(s.updated).toLocaleString('uz')}</p>`;
