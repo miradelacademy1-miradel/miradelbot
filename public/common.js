@@ -25,7 +25,7 @@ const ic = n => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" str
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('theme', t); } catch { }
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'glass' ? '#0a0b0e' : '#2F7F6F';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'glass' ? '#12338f' : '#2F7F6F';
 }
 function toggleTheme() { setTheme(document.documentElement.dataset.theme === 'glass' ? 'pastel' : 'glass'); }
 const themeBtn = () => `<button class=ibtn onclick="toggleTheme()" aria-label="Mavzuni almashtirish">${ic('theme')}</button>`;
