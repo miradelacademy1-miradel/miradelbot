@@ -4,7 +4,6 @@
 [data-theme=glass] .opt{background:#e3e7fa;color:#0f1a4d;box-shadow:0 8px 18px #040f4655,inset 0 2px 0 #ffffffd9}[data-theme=glass] .opt.ok{background:#2272e6;color:#fff}[data-theme=glass] .opt.no{background:#d51f30;color:#fff}[data-theme=glass] .tm{background:#ffffff33}[data-theme=glass] .tm i{background:#ff5560}</style></head>
 <body><main id=app></main><script src=/common.js></script><script>
 const LS=(k,v)=>{try{return v===undefined?JSON.parse(localStorage.getItem(k)):localStorage.setItem(k,JSON.stringify(v))}catch{return null}};
-const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const url=l=>'/api/student/vocab/level/'+l.id+'?v='+l.ver;
 const back='<a class=pill style="background:#ffffff55;text-decoration:none;color:inherit" href=/student.html>Orqaga</a>';
 let M,S,T1,T2,have=new Set();
@@ -25,7 +24,7 @@ async function prefetch(){
 async function start(id){
   const l=M.levels.find(x=>x.id===id);let d;
   try{d=await getLevel(l)}catch{return toast("Daraja yuklanmadi. Internetni tekshiring")}
-  const Q=sh(d.questions.map(q=>{const ix=sh(q.options.map((o,i)=>i));return{q:q.q,o:ix.map(i=>q.options[i]),c:ix.indexOf(q.correct)}}));
+  const Q=d.questions.map(q=>({q:q.q,o:q.options,c:q.correct})); /* qat'iy ketma-ketlik: savollar va variantlar kitobdagi tartibda */
   S={l,d,Q,i:0,ok:0,t0:Date.now()};ask()}
 function ask(){
   const x=S.Q[S.i],tp=S.d.timePerQ||5;
