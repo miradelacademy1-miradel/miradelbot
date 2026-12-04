@@ -130,11 +130,16 @@ app.patch('/api/admin/students/:id', A, w(async (req, res) => {
 // Davomat: o'qituvchi faqat o'z guruhida
 app.get('/api/admin/attendance', A, w(async (req, res) => {
   if (!(await okGroup(req.u, req.query.group_id))) return res.status(403).json({ error: "Bu guruh sizniki emas" });
+  if (await lockedCourse(req.query.group_id)) return res.json(await groupLocal(req.query.group_id, req.query.date));
   res.json(await q(`SELECT u.id, u.full_name, a.status, COALESCE(a.score,0) score FROM students s JOIN users u ON u.id=s.user_id
     LEFT JOIN attendance a ON a.student_id=u.id AND a.day=$2 WHERE s.group_id=$1 ORDER BY u.full_name`, [req.query.group_id, req.query.date]));
 }));
 app.post('/api/admin/attendance', A, w(async (req, res) => {
   const { date, rows } = req.body;
+  if (rows && rows.length) {
+    const [g0] = await q('SELECT group_id FROM students WHERE user_id=$1', [rows[0].student_id]);
+    if (g0 && await lockedCourse(g0.group_id)) return res.status(409).json({ error: "Bu guruh davomati skoring ilovasidan olinadi (asosiy manba). Davomatni noutbukdagi skoring ilovasida belgilang." });
+  }
   for (const r of rows) {
     if (!r.status) continue;
     if (req.u.role === 'teacher' && !(await q('SELECT 1 FROM students s JOIN study_groups g ON g.id=s.group_id WHERE s.user_id=$1 AND g.teacher_id=$2', [r.student_id, req.u.id])).length) continue;
@@ -151,11 +156,11 @@ app.get('/api/admin/referrals', A, w(async (req, res) => res.json(await q(`SELEC
 app.patch('/api/admin/referrals/:id/bonus', A, w(async (req, res) => { await q('UPDATE users SET bonus_paid = NOT bonus_paid WHERE id=$1 AND referred_by IS NOT NULL', [req.params.id]); res.json({ ok: 1 }); }));
 
 // Dars hisobotlari: o'qituvchi yuboradi, admin va menejer ('reports' ruxsati) ko'radi
-app.get('/api/admin/reports', A, w(async (req, res) => res.json(await q(`SELECT r.id, to_char(r.day,'YYYY-MM-DD') AS day, r.topic, r.homework, r.note, r.seen, t.full_name teacher, g.name gname,
+app.get('/api/admin/reports', A, w(async (req, res) => res.json(await withLocalCounts(await q(`SELECT r.group_id, r.id, to_char(r.day,'YYYY-MM-DD') AS day, r.topic, r.homework, r.note, r.seen, t.full_name teacher, g.name gname,
   (SELECT count(*) FROM attendance a JOIN students s ON s.user_id=a.student_id WHERE s.group_id=r.group_id AND a.day=r.day AND a.status='keldi')::int present,
   (SELECT count(*) FROM attendance a JOIN students s ON s.user_id=a.student_id WHERE s.group_id=r.group_id AND a.day=r.day AND a.status<>'keldi')::int absent
   FROM lesson_reports r JOIN users t ON t.id=r.teacher_id JOIN study_groups g ON g.id=r.group_id
-  WHERE ($1::int IS NULL OR r.teacher_id=$1) ORDER BY r.created_at DESC LIMIT 50`, [req.u.perms.includes('reports') ? null : req.u.id]))));
+  WHERE ($1::int IS NULL OR r.teacher_id=$1) ORDER BY r.created_at DESC LIMIT 50`, [req.u.perms.includes('reports') ? null : req.u.id])))));
 app.post('/api/admin/reports', A, w(async (req, res) => {
   if (!req.u.perms.includes('report_send')) return res.status(403).json({ error: "Ruxsat yo'q" });
   const { group_id, day, topic, homework, note } = req.body;
@@ -174,6 +179,7 @@ app.get('/api/admin/stats', A, w(async (req, res) => {
     (SELECT count(*) FROM students WHERE NOT paid OR next_payment<CURRENT_DATE)::int debtors,
     (SELECT count(*) FROM attendance WHERE day=CURRENT_DATE AND status='keldi')::int today,
     (SELECT count(*) FROM users WHERE referred_by IS NOT NULL)::int referrals`);
+  s.today += await localToday();
   res.json(s);
 }));
 app.get('/api/admin/courses', A, w(async (req, res) => res.json(await q('SELECT * FROM courses ORDER BY name'))));
@@ -248,7 +254,8 @@ app.get('/api/student/home', S, w(async (req, res) => {
   const att = await q("SELECT to_char(day,'YYYY-MM-DD') AS day, status, score FROM attendance WHERE student_id=$1 ORDER BY day DESC LIMIT 90", [id]);
   const [{ c }] = await q('SELECT count(*)::int c FROM users WHERE referred_by=$1', [id]);
   const news = await q("SELECT title, body, kind, to_char(created_at,'YYYY-MM-DD') d FROM announcements WHERE group_id IS NULL OR group_id=$1 ORDER BY created_at DESC LIMIT 30", [me.group_id]);
-  res.json({ me, att, friends: c, news });
+  const lo = await studentLocal(id);
+  res.json({ me, att: lo ? lo.att : att, src: lo ? 'local' : 'crm', crit: lo ? lo.crit : null, friends: c, news });
 }));
 app.get('/api/student/leaderboard', S, w(async (req, res) => {
   const rows = await q(`SELECT u.id, u.full_name, COALESCE(SUM(a.score),0)::int score FROM students s JOIN users u ON u.id=s.user_id
@@ -354,6 +361,11 @@ app.get('/api/admin/reports/audit', A, w(async (req, res) => {
   const students = await q(`SELECT u.id, u.full_name, ${attc('a1')} sat, ${attc('a2')} sun FROM students s JOIN users u ON u.id=s.user_id
     LEFT JOIN attendance a1 ON a1.student_id=u.id AND a1.day=$2::date LEFT JOIN attendance a2 ON a2.student_id=u.id AND a2.day=$2::date+1
     WHERE s.group_id=$1 ORDER BY u.full_name`, [group_id, week]);
+  if (await lockedCourse(group_id)) {
+    const d2 = new Date(Date.parse(week) + 864e5).toISOString().slice(0, 10), a = await groupLocal(group_id, week), b = await groupLocal(group_id, d2);
+    const mk = x => x.status === 'keldi' ? '+' : x.status === 'kelmadi' ? '-' : '';
+    students.forEach(st => { st.sat = mk(a.find(x => x.id === st.id) || {}); st.sun = mk(b.find(x => x.id === st.id) || {}); });
+  }
   res.json({ group, sheet: sheet || null, students });
 }));
 app.post('/api/admin/reports/audit', A, w(async (req, res) => {
@@ -439,10 +451,50 @@ function rankMonth(ym) {
   const R = { rows, ranked }; SCACHE.set(ym, R); return R;
 }
 // SKORING-OXIRI
-const syncKeyOk = req => { const k = process.env.SYNC_KEY || '', h = String(req.headers['x-sync-key'] || ''); return k.length >= 16 && h.length === k.length && require('crypto').timingSafeEqual(Buffer.from(h), Buffer.from(k)); };
+// ---- Davomat va ballar: skoring ilovasi (noutbuk) — ASOSIY MANBA
+// Kunlik umumiy ball ko'rsatilmaydi: o'quvchi har bir mezon bo'yicha foizni alohida ko'radi (kelish, topshiriq, uyga, qo'shimcha mashqlar).
+const recView = r => ({ kelish: sNum(r.kelish), topshiriq: sNum(r.topshiriq), uyga: sNum(r.uyga), extras: (r.extras || []).map(e => ({ name: e.name, score: sNum(e.score) })).filter(e => e.score != null) });
+const critOf = recs => {
+  const m = k => { const a = sMean(recs.map(r => sNum(r[k])).filter(x => x != null)); return a == null ? null : Math.round(a); }, ex = {};
+  recs.forEach(r => (r.extras || []).forEach(e => { const v = sNum(e.score); if (v != null) (ex[e.name] = ex[e.name] || []).push(v); }));
+  return { kelish: m('kelish'), topshiriq: m('topshiriq'), uyga: m('uyga'), extras: Object.entries(ex).map(([name, v]) => ({ name, avg: Math.round(sMean(v)) })) };
+};
+// Skoring guruhi CRM guruhiga bog'langan bo'lsa, shu guruhning davomati faqat skoring ma'lumotidan olinadi.
+const lockedCourse = async gid => { if (!SNAP || !gid) return null; const [r] = await q('SELECT local_id FROM score_map_courses WHERE group_id=$1', [gid]); return r ? r.local_id : null; };
+const localRec = (sid, day) => ((SNAP.db.records || {})[sid] || {})[day] || null;
+const recStatus = r => { const k = r ? sNum(r.kelish) : null; return k == null ? null : k > 0 ? 'keldi' : 'kelmadi'; };
+async function groupLocal(gid, day) {
+  const rows = await q('SELECT u.id, u.full_name, m.local_id FROM students s JOIN users u ON u.id=s.user_id LEFT JOIN score_map_students m ON m.student_id=u.id WHERE s.group_id=$1 ORDER BY u.full_name', [gid]);
+  return rows.map(u => {
+    const r = u.local_id ? localRec(u.local_id, day) : null, k = r ? sNum(r.kelish) : null;
+    return { id: u.id, full_name: u.full_name, status: recStatus(r), late: k != null && k > 0 && k < 100, ...(r ? recView(r) : { kelish: null, topshiriq: null, uyga: null, extras: [] }), src: 'local', updated: SNAP.updated };
+  });
+}
+async function studentLocal(uid) {
+  if (!SNAP) return null;
+  const [m] = await q('SELECT local_id FROM score_map_students WHERE student_id=$1', [uid]);
+  if (!m) return null;
+  const recs = Object.entries((SNAP.db.records || {})[m.local_id] || {}).sort((a, b) => b[0].localeCompare(a[0])).filter(([, r]) => recStatus(r)).slice(0, 90);
+  const att = recs.map(([d, r]) => { const k = sNum(r.kelish); return { day: d, status: recStatus(r), late: k > 0 && k < 100, ...recView(r) }; });
+  return { att, crit: critOf(recs.map(([, r]) => r)) };
+}
+async function localToday() {
+  if (!SNAP) return 0;
+  const day = new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10), m = await q('SELECT local_id FROM score_map_students');
+  return m.filter(x => recStatus(localRec(x.local_id, day)) === 'keldi').length;
+}
+async function withLocalCounts(rows) {
+  if (!SNAP) return rows;
+  for (const r of rows) if (await lockedCourse(r.group_id)) { const g = await groupLocal(r.group_id, r.day); r.present = g.filter(x => x.status === 'keldi').length; r.absent = g.filter(x => x.status === 'kelmadi').length; r.local = true; }
+  return rows;
+}
+
 const syncGate = (req, res) => {
-  if (!process.env.SYNC_KEY) { res.status(503).json({ error: "Serverda SYNC_KEY o'rnatilmagan" }); return false; }
-  if (!syncKeyOk(req)) { res.status(401).json({ error: "Kalit noto'g'ri" }); return false; }
+  const k = String(process.env.SYNC_KEY || '').trim();
+  if (!k) { res.status(503).json({ error: "Serverda SYNC_KEY o'rnatilmagan (Railway > Variables)" }); return false; }
+  if (k.length < 16) { res.status(503).json({ error: "Serverdagi SYNC_KEY juda qisqa: kamida 16 belgi bo'lishi kerak (Railway > Variables)" }); return false; }
+  const h = String(req.headers['x-sync-key'] || '').trim();
+  if (h.length !== k.length || !require('crypto').timingSafeEqual(Buffer.from(h), Buffer.from(k))) { res.status(401).json({ error: "Kalit noto'g'ri: skoring ilovasidagi kalit Railway dagi SYNC_KEY bilan bir xil bo'lishi kerak" }); return false; }
   return true;
 };
 app.get('/api/scoring/ping', (req, res) => { if (syncGate(req, res)) res.json({ ok: 1, updated: SNAP && SNAP.updated }); });
@@ -462,7 +514,7 @@ app.get('/api/admin/scoring', A, adminOnly, w(async (req, res) => {
   const groups = await q('SELECT g.id, g.name, c.name cname FROM study_groups g JOIN courses c ON c.id=g.course_id ORDER BY c.name, g.name');
   const crm = await q('SELECT u.id, u.full_name, s.group_id FROM students s JOIN users u ON u.id=s.user_id ORDER BY u.full_name');
   const db = SNAP && SNAP.db, cs = db ? (db.courses || []) : [];
-  res.json({ snap: db ? { updated: SNAP.updated, courses: cs.length, students: cs.reduce((x, c) => x + (c.students || []).length, 0), days: Object.values(db.records || {}).reduce((x, r) => x + Object.keys(r).length, 0) } : null,
+  res.json({ rank: db ? rankMonth(new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 7)).ranked.slice(0, 10).map(r => ({ rank: r.rc, name: r.name, cname: r.cname, avg: Math.round(r.avg) })) : [], snap: db ? { updated: SNAP.updated, courses: cs.length, students: cs.reduce((x, c) => x + (c.students || []).length, 0), days: Object.values(db.records || {}).reduce((x, r) => x + Object.keys(r).length, 0) } : null,
     courses: cs.map(c => ({ id: c.id, name: c.name, students: (c.students || []).map(s => ({ id: s.id, name: s.name })) })), groups, crm,
     cmap: Object.fromEntries(cm.map(x => [x.local_id, x.group_id])), smap: Object.fromEntries(sm.map(x => [x.local_id, x.student_id])) });
 }));
@@ -484,7 +536,7 @@ app.get('/api/student/scoring', S, w(async (req, res) => {
   const grp = lst(R.ranked.filter(r => r.cid === me.cid), 'rg'), cen = lst(R.ranked, 'rc');
   res.json({ mapped: true, month: ym, months, updated: SNAP.updated, cname: me.cname,
     me: { n: me.n, avg: me.avg == null ? null : Math.round(me.avg), att: me.att == null ? null : Math.round(me.att), prev: me.prev == null ? null : Math.round(me.prev), tasks: me.tasks, rg: me.rg || null, rc: me.rc || null },
-    daily: (me.ents || []).map(e => ({ d: e.d, s: Math.round(e.s) })), top: { group: grp, center: cen } });
+    days: (me.ents || []).map(e => ({ d: e.d, ...recView(e.r) })), crit: critOf((me.ents || []).map(e => e.r)), top: { group: grp, center: cen } });
 }));
 
 const PORT = process.env.PORT || 3000;
