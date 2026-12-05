@@ -1,5 +1,5 @@
-const V = 'miradel-v5';
-const FILES = ['/', '/index.html', '/student.html', '/admin.html', '/student.js', '/admin.js', '/common.js', '/theme.css', '/manifest.json', '/icon.svg', '/offline.html', '/modules/lugat.html'];
+const V = 'miradel-v6';
+const FILES = ['/', '/index.html', '/student.html', '/admin.html', '/student.js', '/admin.js', '/common.js', '/theme.css', '/manifest.json', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png', '/offline.html', '/modules/lugat.html'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES))); self.skipWaiting(); });
 // Eski ilova keshini o'chiramiz, lekin lug'at darajalari keshi ('lugat-data') qoladi
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('miradel-') && x !== V).map(x => caches.delete(x))))); self.clients.claim(); });

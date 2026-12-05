@@ -11,6 +11,7 @@ const auth = role => (req, res, next) => {
   catch { res.status(401).json({ error: 'Kirish talab qilinadi' }); }
 };
 app.set('trust proxy', 1);
+app.use('/.well-known', express.static(path.join(__dirname, 'public', '.well-known'), { dotfiles: 'allow' }));
 app.use(express.json({ limit: '12mb' }), cp(), express.static(path.join(__dirname, 'public')));
 
 async function init() {
@@ -539,5 +540,6 @@ app.get('/api/student/scoring', S, w(async (req, res) => {
     days: (me.ents || []).map(e => ({ d: e.d, ...recView(e.r) })), crit: critOf((me.ents || []).map(e => e.r)), top: { group: grp, center: cen } });
 }));
 
+if (!process.env.JWT_SECRET) console.warn('DIQQAT: JWT_SECRET o\'rnatilmagan. Railway > Variables ga uzun tasodifiy qiymat qo\'ying.');
 const PORT = process.env.PORT || 3000;
 init().then(() => loadSnap()).then(() => app.listen(PORT, () => console.log('Miradel ishga tushdi:', PORT))).catch(e => { console.error(e); process.exit(1); });
