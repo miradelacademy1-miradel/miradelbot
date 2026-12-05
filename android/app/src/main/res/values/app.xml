@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Miradel Academy</string>
+    <!-- DIQQAT: shu manzilni o'z Railway saytingiz manziga almashtiring (https:// bilan, oxirida / siz) -->
+    <string name="site_url">https://SIZNING-SAYT.up.railway.app</string>
+
+    <color name="ic_bg">#E8E9ED</color>
+    <color name="bar">#2F7F6F</color>
+
+    <style name="AppTheme" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:statusBarColor">@color/bar</item>
+        <item name="android:navigationBarColor">#E8E9ED</item>
+        <item name="android:windowBackground">@color/ic_bg</item>
+    </style>
+</resources>
