@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Miradel Academy</string>
     <!-- DIQQAT: shu manzilni o'z Railway saytingiz manziga almashtiring (https:// bilan, oxirida / siz) -->
-    <string name="site_url">https://SIZNING-SAYT.up.railway.app</string>
+    <string name="site_url">https://miradelbot-production.up.railway.app</string>
 
     <color name="ic_bg">#E8E9ED</color>
     <color name="bar">#2F7F6F</color>
